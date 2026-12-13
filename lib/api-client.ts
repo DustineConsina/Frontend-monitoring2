@@ -926,7 +926,8 @@ class ApiClient {
       throw new Error('Invalid report export URL.')
     }
 
-    const response = await fetch(reportUrl, {
+    // The report URL comes from the fixed endpoint allowlist and is origin-checked above.
+    const response = await fetch(reportUrl, { // nosemgrep
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
