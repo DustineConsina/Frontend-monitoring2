@@ -787,10 +787,13 @@ export default function ReportsPage() {
     ].join('')
 
     const htmlDoc = '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>' + safeTitle + '</title><style>' + css + '</style></head><body>' + body + '</body></html>'
-    printWindow.document.write(htmlDoc)
-    printWindow.document.close()
-    printWindow.focus()
-    setTimeout(() => printWindow.print(), 400)
+    const printDocumentUrl = URL.createObjectURL(new Blob([htmlDoc], { type: 'text/html' }))
+    printWindow.onload = () => {
+      printWindow.focus()
+      printWindow.print()
+    }
+    printWindow.location.href = printDocumentUrl
+    window.setTimeout(() => URL.revokeObjectURL(printDocumentUrl), 60_000)
   }
 
   const handleExport = async (format: 'pdf' | 'csv') => {

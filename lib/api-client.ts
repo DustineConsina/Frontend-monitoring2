@@ -118,6 +118,22 @@ class ApiClient {
     return baseUrl
   }
 
+  private getRequestUrl(endpoint: string) {
+    const baseUrl = this.baseUrl
+    const base = new URL(baseUrl)
+    const requestUrl = new URL(`${baseUrl}${endpoint}`)
+    const basePath = base.pathname.replace(/\/+$/, '')
+
+    if (
+      requestUrl.origin !== base.origin ||
+      (requestUrl.pathname !== basePath && !requestUrl.pathname.startsWith(`${basePath}/`))
+    ) {
+      throw new Error('Invalid backend API endpoint.')
+    }
+
+    return requestUrl.toString()
+  }
+
   constructor() {
     if (typeof window !== 'undefined') {
       this.token = localStorage.getItem('auth_token')
@@ -166,7 +182,7 @@ class ApiClient {
         }
       }
 
-      const response = await fetch(`${this.baseUrl}${endpoint}`, {
+      const response = await fetch(this.getRequestUrl(endpoint), {
         ...options,
         body,
         headers,
@@ -738,7 +754,7 @@ class ApiClient {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
 
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+    const response = await fetch(this.getRequestUrl(endpoint), {
       headers,
       cache: 'no-store',
     })
@@ -768,7 +784,7 @@ class ApiClient {
     const formData = new FormData()
     formData.append('profile_picture', file)
 
-    const response = await fetch(`${this.baseUrl}/tenants/${id}/upload-picture`, {
+    const response = await fetch(this.getRequestUrl(`/tenants/${encodeURIComponent(id)}/upload-picture`), {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -796,7 +812,7 @@ class ApiClient {
   }
 
   async downloadDemandLetter(demandLetterId: string) {
-    const response = await fetch(`${this.baseUrl}/demand-letters/${demandLetterId}/download`, {
+    const response = await fetch(this.getRequestUrl(`/demand-letters/${encodeURIComponent(demandLetterId)}/download`), {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
@@ -822,7 +838,7 @@ class ApiClient {
     if (!printWindow) throw new Error('Allow pop-ups to print the demand letter.')
 
     try {
-      const response = await fetch(`${this.baseUrl}/demand-letters/${demandLetterId}/download`, {
+      const response = await fetch(this.getRequestUrl(`/demand-letters/${encodeURIComponent(demandLetterId)}/download`), {
         headers: { 'Authorization': `Bearer ${this.token}` },
       })
       if (!response.ok) throw new Error('Failed to load demand letter')
@@ -844,7 +860,7 @@ class ApiClient {
     queryParams.append('format', 'pdf')
     const query = `?${queryParams.toString()}`
 
-    const response = await fetch(`${this.baseUrl}/reports/${reportType}${query}`, {
+    const response = await fetch(this.getRequestUrl(`/reports/${encodeURIComponent(reportType)}${query}`), {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
@@ -879,7 +895,7 @@ class ApiClient {
     queryParams.append('format', 'csv')
     const query = `?${queryParams.toString()}`
 
-    const response = await fetch(`${this.baseUrl}/reports/${reportType}${query}`, {
+    const response = await fetch(this.getRequestUrl(`/reports/${encodeURIComponent(reportType)}${query}`), {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
