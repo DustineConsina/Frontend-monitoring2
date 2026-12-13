@@ -216,7 +216,12 @@ class ApiClient {
         }
       }
 
-      const response = await fetch(this.getRequestUrl(endpoint), {
+      const requestUrl = new URL(this.getRequestUrl(endpoint))
+      if (requestUrl.origin !== new URL(this.baseUrl).origin) {
+        throw new Error('Invalid backend API endpoint.')
+      }
+
+      const response = await fetch(requestUrl, {
         ...options,
         body,
         headers,
@@ -827,7 +832,12 @@ class ApiClient {
     const formData = new FormData()
     formData.append('profile_picture', file)
 
-    const response = await fetch(this.getRequestUrl(`/tenants/${tenantId}/upload-picture`), {
+    const uploadUrl = new URL(this.getRequestUrl(`/tenants/${tenantId}/upload-picture`))
+    if (uploadUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid tenant profile picture URL.')
+    }
+
+    const response = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -902,7 +912,13 @@ class ApiClient {
     const cleanParams = params ? Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])) : {}
     const queryParams = new URLSearchParams(cleanParams as Record<string, string>)
     queryParams.append('format', 'pdf')
-    const response = await fetch(this.getReportExportUrl(reportType, queryParams), {
+
+    const reportUrl = new URL(this.getReportExportUrl(reportType, queryParams))
+    if (reportUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid report export URL.')
+    }
+
+    const response = await fetch(reportUrl, {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },

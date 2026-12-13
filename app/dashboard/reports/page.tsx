@@ -788,12 +788,20 @@ export default function ReportsPage() {
 
     const htmlDoc = '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>' + safeTitle + '</title><style>' + css + '</style></head><body>' + body + '</body></html>'
     const printDocumentUrl = URL.createObjectURL(new Blob([htmlDoc], { type: 'text/html' }))
+    const printDocument = new URL(printDocumentUrl)
+    if (printDocument.protocol !== 'blob:' || printDocument.origin !== window.location.origin) {
+      URL.revokeObjectURL(printDocumentUrl)
+      throw new Error('Unable to create a safe print document URL.')
+    }
+
     printWindow.onload = () => {
       printWindow.focus()
       printWindow.print()
     }
-    printWindow.location.href = printDocumentUrl
-    window.setTimeout(() => URL.revokeObjectURL(printDocumentUrl), 60_000)
+    printWindow.location.href = printDocument.href
+    window.setTimeout(() => {
+      URL.revokeObjectURL(printDocumentUrl)
+    }, 60_000)
   }
 
   const handleExport = async (format: 'pdf' | 'csv') => {
