@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import ProtectedRoute from '@/components/ProtectedRoute'
-import apiClient, { resolveApiBaseUrl } from '@/lib/api-client'
+import apiClient from '@/lib/api-client'
 
 const TENANT_SUFFIXES = ['Jr.', 'Sr.', 'II', 'III', 'IV', 'V']
 
@@ -77,22 +77,7 @@ export default function EditTenantPage() {
       })
 
       if (formData.profilePicture) {
-        const uploadFormData = new FormData()
-        uploadFormData.append('profile_picture', formData.profilePicture)
-
-        const apiUrl = resolveApiBaseUrl()
-        const uploadResponse = await fetch(`${apiUrl}/tenants/${params.id}/upload-picture`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${localStorage.getItem('auth_token')}`,
-          },
-          body: uploadFormData,
-        })
-
-        if (!uploadResponse.ok) {
-          const message = await uploadResponse.text()
-          throw new Error(message || 'Failed to upload profile picture')
-        }
+        await apiClient.uploadTenantProfilePicture(params.id, formData.profilePicture)
       }
 
       alert('✅ Tenant updated successfully!')

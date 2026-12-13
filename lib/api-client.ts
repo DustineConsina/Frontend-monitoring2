@@ -5,6 +5,21 @@ const DEFAULT_API_URL = process.env.NEXT_PUBLIC_API_URL || (
   process.env.NODE_ENV === 'development' ? 'http://127.0.0.1:8000/api' : ''
 )
 
+const REPORT_EXPORT_ENDPOINTS = {
+  contracts: '/reports/contracts',
+  payments: '/reports/payments',
+  delinquency: '/reports/delinquency',
+  revenue: '/reports/revenue',
+  'expiring-contracts': '/reports/expiring-contracts',
+  tenants: '/reports/tenants',
+  'audit-log': '/reports/audit-log',
+} as const
+
+type ReportExportType = keyof typeof REPORT_EXPORT_ENDPOINTS
+
+const isReportExportType = (value: string): value is ReportExportType =>
+  Object.prototype.hasOwnProperty.call(REPORT_EXPORT_ENDPOINTS, value)
+
 const isPrivateNetworkHost = (hostname: string) => {
   return /^(localhost|127\.0\.0\.1|::1|0\.0\.0\.0|10\.|192\.168\.|172\.(1[6-9]|2\d|3[0-1])\.)/i.test(hostname)
 }
@@ -118,6 +133,41 @@ class ApiClient {
     return baseUrl
   }
 
+  private getRequestUrl(endpoint: string) {
+    const endpointPath = endpoint.split(/[?#]/, 1)[0]
+    if (
+      !endpointPath.startsWith('/') ||
+      endpointPath.startsWith('//') ||
+      endpointPath.includes('\\')
+    ) {
+      throw new Error('Invalid backend API endpoint.')
+    }
+
+    const baseUrl = this.baseUrl
+    const base = new URL(baseUrl)
+    const requestUrl = new URL(`${baseUrl}${endpoint}`)
+    const basePath = base.pathname.replace(/\/+$/, '')
+
+    if (
+      requestUrl.origin !== base.origin ||
+      (requestUrl.pathname !== basePath && !requestUrl.pathname.startsWith(`${basePath}/`))
+    ) {
+      throw new Error('Invalid backend API endpoint.')
+    }
+
+    return requestUrl.toString()
+  }
+
+  private getReportExportUrl(reportType: string, queryParams: URLSearchParams) {
+    if (!isReportExportType(reportType)) {
+      throw new Error('Unsupported report type.')
+    }
+
+    const requestUrl = new URL(this.getRequestUrl(REPORT_EXPORT_ENDPOINTS[reportType]))
+    requestUrl.search = queryParams.toString()
+    return requestUrl.toString()
+  }
+
   constructor() {
     if (typeof window !== 'undefined') {
       this.token = localStorage.getItem('auth_token')
@@ -166,7 +216,12 @@ class ApiClient {
         }
       }
 
-      const response = await fetch(`${this.baseUrl}${endpoint}`, {
+      const requestUrl = new URL(this.getRequestUrl(endpoint))
+      if (requestUrl.origin !== new URL(this.baseUrl).origin) {
+        throw new Error('Invalid backend API endpoint.')
+      }
+
+      const response = await fetch(requestUrl, {
         ...options,
         body,
         headers,
@@ -738,7 +793,7 @@ class ApiClient {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
 
-    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+    const response = await fetch(this.getRequestUrl(endpoint), {
       headers,
       cache: 'no-store',
     })
@@ -765,10 +820,24 @@ class ApiClient {
   }
 
   async uploadTenantProfilePicture(id: string, file: File) {
+    if (!/^\d+$/.test(id)) {
+      throw new Error('Invalid tenant ID.')
+    }
+
+    const tenantId = Number(id)
+    if (!Number.isSafeInteger(tenantId) || tenantId < 1) {
+      throw new Error('Invalid tenant ID.')
+    }
+
     const formData = new FormData()
     formData.append('profile_picture', file)
 
-    const response = await fetch(`${this.baseUrl}/tenants/${id}/upload-picture`, {
+    const uploadUrl = new URL(this.getRequestUrl(`/tenants/${tenantId}/upload-picture`))
+    if (uploadUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid tenant profile picture URL.')
+    }
+
+    const response = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -786,6 +855,7 @@ class ApiClient {
       }
       throw new Error(message)
     }
+    
 
     return response.json()
   }
@@ -796,7 +866,7 @@ class ApiClient {
   }
 
   async downloadDemandLetter(demandLetterId: string) {
-    const response = await fetch(`${this.baseUrl}/demand-letters/${demandLetterId}/download`, {
+    const response = await fetch(this.getRequestUrl(`/demand-letters/${encodeURIComponent(demandLetterId)}/download`), {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
@@ -822,7 +892,7 @@ class ApiClient {
     if (!printWindow) throw new Error('Allow pop-ups to print the demand letter.')
 
     try {
-      const response = await fetch(`${this.baseUrl}/demand-letters/${demandLetterId}/download`, {
+      const response = await fetch(this.getRequestUrl(`/demand-letters/${encodeURIComponent(demandLetterId)}/download`), {
         headers: { 'Authorization': `Bearer ${this.token}` },
       })
       if (!response.ok) throw new Error('Failed to load demand letter')
@@ -842,9 +912,13 @@ class ApiClient {
     const cleanParams = params ? Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])) : {}
     const queryParams = new URLSearchParams(cleanParams as Record<string, string>)
     queryParams.append('format', 'pdf')
-    const query = `?${queryParams.toString()}`
 
-    const response = await fetch(`${this.baseUrl}/reports/${reportType}${query}`, {
+    const reportUrl = new URL(this.getReportExportUrl(reportType, queryParams))
+    if (reportUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid report export URL.')
+    }
+
+    const response = await fetch(reportUrl, {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
@@ -877,9 +951,7 @@ class ApiClient {
     const cleanParams = params ? Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])) : {}
     const queryParams = new URLSearchParams(cleanParams as Record<string, string>)
     queryParams.append('format', 'csv')
-    const query = `?${queryParams.toString()}`
-
-    const response = await fetch(`${this.baseUrl}/reports/${reportType}${query}`, {
+    const response = await fetch(this.getReportExportUrl(reportType, queryParams), {
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },

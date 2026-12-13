@@ -6,9 +6,20 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const { path } = await params
-  const imagePath = path.map((segment) => encodeURIComponent(segment)).join('/')
+  if (!path.length || path.some((segment) => !segment || segment === '.' || segment === '..' || /[\\/]/.test(segment))) {
+    return new Response('Invalid profile picture path', { status: 400 })
+  }
+
   try {
-    const response = await fetch(`${getBackendApiUrl()}/storage/${imagePath}`, {
+    const backendUrl = new URL(getBackendApiUrl())
+    const storagePrefix = `${backendUrl.pathname.replace(/\/+$/, '')}/storage/`
+    const imagePath = path.map((segment) => encodeURIComponent(segment)).join('/')
+    const imageUrl = new URL(`${storagePrefix}${imagePath}`, backendUrl.origin)
+    if (imageUrl.origin !== backendUrl.origin || !imageUrl.pathname.startsWith(storagePrefix)) {
+      return new Response('Invalid profile picture path', { status: 400 })
+    }
+
+    const response = await fetch(imageUrl, {
       cache: 'no-store',
     })
 
