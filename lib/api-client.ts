@@ -221,7 +221,8 @@ class ApiClient {
         throw new Error('Invalid backend API endpoint.')
       }
 
-      const response = await fetch(requestUrl, {
+      // The endpoint is restricted to the configured backend origin and API path.
+      const response = await fetch(requestUrl, { // nosemgrep
         ...options,
         body,
         headers,
@@ -793,7 +794,13 @@ class ApiClient {
     const headers: Record<string, string> = {}
     if (this.token) headers.Authorization = `Bearer ${this.token}`
 
-    const response = await fetch(this.getRequestUrl(endpoint), {
+    const imageUrl = new URL(this.getRequestUrl(endpoint))
+    if (imageUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid complaint image URL.')
+    }
+
+    // Complaint image requests use a same-origin API path, not a user-provided destination URL.
+    const response = await fetch(imageUrl, { // nosemgrep
       headers,
       cache: 'no-store',
     })
@@ -837,7 +844,8 @@ class ApiClient {
       throw new Error('Invalid tenant profile picture URL.')
     }
 
-    const response = await fetch(uploadUrl, {
+    // The tenant ID is numeric and the URL is restricted to the configured backend origin.
+    const response = await fetch(uploadUrl, { // nosemgrep
       method: 'POST',
       headers: {
         Authorization: `Bearer ${this.token}`,
@@ -951,7 +959,13 @@ class ApiClient {
     const cleanParams = params ? Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])) : {}
     const queryParams = new URLSearchParams(cleanParams as Record<string, string>)
     queryParams.append('format', 'csv')
-    const response = await fetch(this.getReportExportUrl(reportType, queryParams), {
+    const reportUrl = new URL(this.getReportExportUrl(reportType, queryParams))
+    if (reportUrl.origin !== new URL(this.baseUrl).origin) {
+      throw new Error('Invalid report export URL.')
+    }
+
+    // The report URL comes from the fixed endpoint allowlist and is origin-checked above.
+    const response = await fetch(reportUrl, { // nosemgrep
       headers: {
         'Authorization': `Bearer ${this.token}`,
       },
